@@ -1,0 +1,36 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: system-ui, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  background: #f4f5f7;
+  color: #1f2328;
+  height: 100dvh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.muted { color: #6b7280; font-size: 0.9rem; }
+input, button { font: inherit; padding: 0.6rem 0.8rem; border-radius: 8px; border: 1px solid #d0d7de; }
+button { background: #2563eb; color: #fff; border: none; cursor: pointer; }
+button:hover { background: #1d4ed8; }
+
+.card { background: #fff; padding: 2rem; border-radius: 12px; width: min(360px, 92vw); box-shadow: 0 2px 12px rgb(0 0 0 / 0.08); }
+.card h1 { margin: 0 0 0.25rem; font-size: 1.5rem; }
+#join-form { display: grid; gap: 0.9rem; margin-top: 1.25rem; }
+#join-form label { display: grid; gap: 0.3rem; font-size: 0.9rem; }
+
+#chat { background: #fff; width: min(720px, 100vw); height: min(90dvh, 100dvh); display: flex; flex-direction: column; border-radius: 12px; box-shadow: 0 2px 12px rgb(0 0 0 / 0.08); overflow: hidden; }
+#chat[hidden], #join[hidden] { display: none; }
+#chat header { display: flex; justify-content: space-between; align-items: center; padding: 0.8rem 1rem; border-bottom: 1px solid #e5e7eb; }
+
+#messages { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 1rem; display: flex; flex-direction: column; gap: 0.6rem; }
+#messages li { max-width: 75%; align-self: flex-start; }
+#messages li.mine { align-self: flex-end; text-align: right; }
+#messages li.system { align-self: center; max-width: 100%; font-size: 0.8rem; color: #6b7280; }
+.meta { font-size: 0.75rem; color: #6b7280; margin-bottom: 0.2rem; }
+.bubble { display: inline-block; text-align: left; background: #f1f3f5; padding: 0.5rem 0.75rem; border-radius: 12px; white-space: pre-wrap; word-break: break-word; }
+.mine .bubble { background: #2563eb; color: #fff; }
+
+#send-form { display: flex; gap: 0.5rem; padding: 0.75rem; border-top: 1px solid #e5e7eb; }
+#send-form input { flex: 1; }
+.error { color: #b91c1c; font-size: 0.9rem; margin-top: 1rem; }

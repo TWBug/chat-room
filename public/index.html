@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>線上聊天室</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <section id="join" class="card">
+    <h1>線上聊天室</h1>
+    <p class="muted">不用登入，取個暱稱就能聊</p>
+    <form id="join-form">
+      <label>暱稱<input id="name" maxlength="20" placeholder="例如：小明" required autofocus /></label>
+      <label>房間<input id="room" maxlength="30" placeholder="lobby" /></label>
+      <button type="submit">進入</button>
+    </form>
+    <p id="config-error" class="error" hidden>尚未設定 Supabase：請在 config.js 填入 SUPABASE_URL 和 SUPABASE_KEY。</p>
+  </section>
+
+  <section id="chat" hidden>
+    <header>
+      <div><strong id="room-title"></strong> <span id="online" class="muted"></span></div>
+      <span id="status" class="muted"></span>
+    </header>
+    <ul id="messages"></ul>
+    <form id="send-form">
+      <input id="text" maxlength="500" placeholder="輸入訊息，Enter 送出" autocomplete="off" />
+      <button type="submit">送出</button>
+    </form>
+  </section>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
