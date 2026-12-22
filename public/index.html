@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>線上聊天室</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💬</text></svg>" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -24,7 +25,16 @@
       <span id="status" class="muted"></span>
     </header>
     <ul id="messages"></ul>
+    <div id="reply-bar" hidden>
+      <div>
+        <div id="reply-name"></div>
+        <div id="reply-preview" class="muted"></div>
+      </div>
+      <button id="reply-cancel" type="button" title="取消回覆">✕</button>
+    </div>
+    <div id="sticker-panel" hidden></div>
     <form id="send-form">
+      <button id="sticker-toggle" type="button" title="貼圖">😀</button>
       <input id="text" maxlength="500" placeholder="輸入訊息，Enter 送出" autocomplete="off" />
       <button type="submit">送出</button>
     </form>
