@@ -63,56 +63,136 @@ function el(tag, className, text) {
 }
 
 // ---------- 進入房間 ----------
+/** 比對暱稱用：忽略大小寫、全形半形 */
+function nameKey(name) {
+  return cleanName(name).normalize("NFKC").toLowerCase();
+}
+
+/** 房間裡除了自己以外的在線者 */
+function others(ch) {
+  return Object.entries(ch.presenceState())
+    .filter(([key]) => key !== clientId)
+    .flatMap(([key, list]) => list.map((p) => ({ key, name: p.name, joinedAt: Number(p.joinedAt) || 0 })));
+}
+
 $("join-form").addEventListener("submit", (e) => {
   e.preventDefault();
+  if (channel) return; // 檢查中，避免重複送出
   const name = cleanName($("name").value);
   const room = cleanRoom($("room").value);
   localStorage.setItem("chat-name", name);
   session = { name, room };
-  $("join").hidden = true;
-  $("chat").hidden = false;
-  $("room-title").textContent = `# ${room}`;
-  history.replaceState(null, "", `?room=${encodeURIComponent(room)}`);
+  showJoinError("");
+  setJoinBusy(true);
   joinRoom();
 });
 
 function joinRoom() {
-  let synced = false; // 第一次同步前收到的 join 是「原本就在房間的人」，不顯示通知
-
-  channel = supabase.channel(`room:${session.room}`, {
+  const ch = supabase.channel(`room:${session.room}`, {
     config: {
       broadcast: { self: true }, // 自己發的訊息也會收到，畫面只從這裡渲染
       presence: { key: clientId },
     },
   });
+  channel = ch;
 
-  channel
-    .on("broadcast", { event: "chat" }, ({ payload }) => renderChat(payload))
+  let subscribed = false;
+  let firstSync = false;
+  let accepted = false; // 暱稱檢查通過、已進入聊天室
+  let joinedAt = 0;
+
+  // 第一次拿到在線名單後才決定能不能進：同名就擋下
+  async function decide() {
+    if (accepted || channel !== ch) return;
+    const mine = nameKey(session.name);
+    if (others(ch).some((p) => nameKey(p.name) === mine)) {
+      kick(ch, `「${session.name}」已經有人在用了，換一個暱稱吧`);
+      return;
+    }
+    accepted = true;
+    joinedAt = Date.now();
+    await ch.track({ name: session.name, joinedAt });
+    enterChat();
+  }
+
+  // 兩個人幾乎同時用同一個名字進房：較晚進來的退出（同時間就比 id），兩邊判斷結果一致
+  function resolveConflict() {
+    const mine = nameKey(session.name);
+    const lose = others(ch).some(
+      (p) => nameKey(p.name) === mine && (p.joinedAt < joinedAt || (p.joinedAt === joinedAt && p.key < clientId)),
+    );
+    if (lose) kick(ch, `「${session.name}」剛被別人使用了，換一個暱稱吧`);
+  }
+
+  ch.on("broadcast", { event: "chat" }, ({ payload }) => accepted && renderChat(payload))
     .on("presence", { event: "sync" }, () => {
-      synced = true;
-      const count = Object.keys(channel.presenceState()).length;
-      $("online").textContent = `· ${count} 人在線`;
+      if (!firstSync) {
+        firstSync = true;
+        if (subscribed) decide();
+      }
+      if (!accepted) return;
+      $("online").textContent = `· ${Object.keys(ch.presenceState()).length} 人在線`;
+      resolveConflict();
     })
     .on("presence", { event: "join" }, ({ newPresences }) => {
-      if (!synced) return;
+      if (!accepted) return; // 進房前收到的是原本就在的人，不顯示通知
       for (const p of newPresences) renderSystem(`${cleanName(p.name)} 加入了聊天室`);
     })
     .on("presence", { event: "leave" }, ({ leftPresences }) => {
+      if (!accepted) return;
       for (const p of leftPresences) renderSystem(`${cleanName(p.name)} 離開了聊天室`);
     })
     .subscribe(async (status) => {
+      if (channel !== ch) return;
       if (status === "SUBSCRIBED") {
         setStatus("");
-        await channel.track({ name: session.name });
-        $("text").focus();
+        if (accepted) {
+          await ch.track({ name: session.name, joinedAt }); // 斷線重連後重新上線
+          return;
+        }
+        subscribed = true;
+        if (firstSync) decide();
+        else setTimeout(() => { firstSync = true; decide(); }, 3000); // 保險：沒收到名單也不要卡住
       } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-        setStatus("連線中斷，重新連線中…"); // supabase-js 會自動重連
-      } else if (status === "CLOSED") {
-        setStatus("已斷線");
+        if (accepted) setStatus("連線中斷，重新連線中…"); // supabase-js 會自動重連
+        else showJoinError("連線失敗，重試中…");
       }
     });
+}
 
-  setStatus("連線中…");
+function enterChat() {
+  setJoinBusy(false);
+  $("join").hidden = true;
+  $("chat").hidden = false;
+  $("room-title").textContent = `# ${session.room}`;
+  history.replaceState(null, "", `?room=${encodeURIComponent(session.room)}`);
+  $("text").focus();
+}
+
+/** 離開頻道、回到暱稱頁並顯示原因 */
+function kick(ch, reason) {
+  if (channel === ch) channel = null;
+  supabase.removeChannel(ch);
+  clearReply();
+  stickerPanel.hidden = true;
+  $("messages").replaceChildren();
+  $("online").textContent = "";
+  $("chat").hidden = true;
+  $("join").hidden = false;
+  setJoinBusy(false);
+  showJoinError(reason);
+  $("name").select();
+}
+
+function setJoinBusy(busy) {
+  const btn = $("join-form").querySelector("button");
+  btn.disabled = busy;
+  btn.textContent = busy ? "檢查暱稱中…" : "進入";
+}
+
+function showJoinError(text) {
+  $("join-error").textContent = text;
+  $("join-error").hidden = !text;
 }
 
 // ---------- 送出 ----------

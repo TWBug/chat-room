@@ -14,6 +14,7 @@
     <form id="join-form">
       <label>暱稱<input id="name" maxlength="20" placeholder="例如：小明" required autofocus /></label>
       <label>房間<input id="room" maxlength="30" placeholder="lobby" /></label>
+      <p id="join-error" class="error" hidden></p>
       <button type="submit">進入</button>
     </form>
     <p id="config-error" class="error" hidden>尚未設定 Supabase：請在 config.js 填入 SUPABASE_URL 和 SUPABASE_KEY。</p>

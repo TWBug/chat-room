@@ -85,3 +85,5 @@ button:hover { background: #1d4ed8; }
 #sticker-toggle:hover { background: #f1f3f5; }
 .error { color: #b91c1c; font-size: 0.9rem; margin-top: 1rem; }
 #reply-cancel:hover { background: #e5e7eb; }
+#join-error { margin: 0; }
+button:disabled { opacity: 0.6; cursor: wait; }
