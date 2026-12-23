@@ -35,6 +35,78 @@ let session; // { name, room }
 let sentTimes = [];
 let replyTo = null; // { id, name, preview }
 
+// ---------- 已讀 ----------
+// 別人的訊息出現在畫面上、而且分頁在前景時，就廣播「我讀了這些 mid」。
+// 自己的訊息則統計有多少不同的人回報讀過，顯示「已讀 N」。
+const myMids = new Set(); // 我發出的訊息
+const readers = new Map(); // 我的訊息 mid → Set(讀過的 clientId)
+const visibleUnread = new Map(); // 別人的訊息：mid → li，目前在畫面上但還沒回報
+let pendingReads = [];
+let readTimer = null;
+
+const readObserver = new IntersectionObserver(
+  (entries) => {
+    for (const e of entries) {
+      const mid = e.target.dataset.mid;
+      if (e.isIntersecting) visibleUnread.set(mid, e.target);
+      else visibleUnread.delete(mid);
+    }
+    reportVisible();
+  },
+  { root: $("messages"), threshold: 0.6 },
+);
+
+function reportVisible() {
+  if (document.visibilityState !== "visible" || !channel) return;
+  for (const [mid, li] of visibleUnread) {
+    pendingReads.push(mid);
+    readObserver.unobserve(li); // 每則只回報一次
+  }
+  visibleUnread.clear();
+  // 稍微延遲，把一次捲動看到的多則訊息合併成一個廣播，省訊息額度
+  if (pendingReads.length && !readTimer) readTimer = setTimeout(flushReads, 400);
+}
+
+function flushReads() {
+  readTimer = null;
+  if (!channel) return;
+  while (pendingReads.length) {
+    const mids = pendingReads.splice(0, 50);
+    channel.send({ type: "broadcast", event: "read", payload: { reader: clientId, mids } });
+  }
+}
+
+document.addEventListener("visibilitychange", reportVisible);
+
+function onRead(payload) {
+  const reader = cleanId(payload?.reader);
+  if (!reader || reader === clientId || !Array.isArray(payload.mids)) return;
+  for (const raw of payload.mids.slice(0, 50)) {
+    const mid = cleanId(raw);
+    if (!myMids.has(mid)) continue; // 只統計自己的訊息
+    if (!readers.has(mid)) readers.set(mid, new Set());
+    readers.get(mid).add(reader);
+    updateReceipt(mid);
+  }
+}
+
+function updateReceipt(mid) {
+  const node = $("messages").querySelector(`li[data-mid="${CSS.escape(mid)}"] .receipt`);
+  if (!node) return;
+  const count = readers.get(mid)?.size ?? 0;
+  node.textContent = count ? `已讀 ${count}` : "";
+}
+
+function resetReceipts() {
+  myMids.clear();
+  readers.clear();
+  visibleUnread.clear();
+  pendingReads = [];
+  clearTimeout(readTimer);
+  readTimer = null;
+  readObserver.disconnect();
+}
+
 // ---------- 工具 ----------
 function cleanName(s) {
   return String(s ?? "").trim().slice(0, MAX_NAME) || "匿名";
@@ -125,6 +197,7 @@ function joinRoom() {
   }
 
   ch.on("broadcast", { event: "chat" }, ({ payload }) => accepted && renderChat(payload))
+    .on("broadcast", { event: "read" }, ({ payload }) => accepted && onRead(payload))
     .on("presence", { event: "sync" }, () => {
       if (!firstSync) {
         firstSync = true;
@@ -174,6 +247,7 @@ function kick(ch, reason) {
   if (channel === ch) channel = null;
   supabase.removeChannel(ch);
   clearReply();
+  resetReceipts();
   stickerPanel.hidden = true;
   $("messages").replaceChildren();
   $("online").textContent = "";
@@ -215,6 +289,7 @@ async function send(content) {
     ...content,
   };
   if (replyTo) payload.reply = replyTo;
+  myMids.add(payload.mid);
 
   clearReply();
   const status = await channel.send({ type: "broadcast", event: "chat", payload });
@@ -339,8 +414,10 @@ function renderChat(raw) {
   }
   addLongPress(content, () => startReply(msg));
 
+  const mine = msg.sender === clientId;
   const row = el("div", "row");
   row.append(content);
+  if (mine) row.append(el("span", "receipt")); // 「已讀 N」，顯示在自己泡泡的左邊
   const replyBtn = el("button", "reply-btn", "↩");
   replyBtn.type = "button";
   replyBtn.title = "回覆這則訊息";
@@ -349,6 +426,8 @@ function renderChat(raw) {
   li.append(row);
 
   append(li);
+  if (mine) updateReceipt(msg.mid);
+  else readObserver.observe(li);
 }
 
 /** 手機長按（約 0.5 秒）觸發回覆，像 LINE 一樣 */

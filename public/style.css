@@ -87,3 +87,4 @@ button:hover { background: #1d4ed8; }
 #reply-cancel:hover { background: #e5e7eb; }
 #join-error { margin: 0; }
 button:disabled { opacity: 0.6; cursor: wait; }
+.receipt { font-size: 0.7rem; color: #6b7280; align-self: flex-end; white-space: nowrap; }
