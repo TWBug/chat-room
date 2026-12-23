@@ -24,10 +24,31 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
 }
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
-const clientId = crypto.randomUUID(); // 每個分頁一個 id，用來分辨「我」
+
+// ---------- Cookie：記住暱稱和瀏覽器 id ----------
+const COOKIE_DAYS = 365;
+const COOKIE_PATH = location.pathname.replace(/[^/]*$/, ""); // 只限這個網站目錄，例如 /chat-room/
+
+function getCookie(name) {
+  const hit = document.cookie.split("; ").find((c) => c.startsWith(`${name}=`));
+  return hit ? decodeURIComponent(hit.slice(name.length + 1)) : null;
+}
+
+function setCookie(name, value) {
+  const secure = location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${name}=${encodeURIComponent(value)}; Max-Age=${COOKIE_DAYS * 86400}; Path=${COOKIE_PATH}; SameSite=Lax${secure}`;
+}
+
+// 同一個瀏覽器的所有分頁共用一個 id：多開分頁算同一個人（不會被同名檢查擋、在線／已讀不重複算）
+const clientId = getCookie("chat-id") || crypto.randomUUID();
+setCookie("chat-id", clientId); // 每次造訪順便延長期限
+
+const savedName = getCookie("chat-name") ?? localStorage.getItem("chat-name"); // 舊版存在 localStorage
+localStorage.removeItem("chat-name");
+if (savedName) setCookie("chat-name", savedName);
 
 const params = new URLSearchParams(location.search);
-$("name").value = localStorage.getItem("chat-name") ?? "";
+$("name").value = savedName ?? "";
 $("room").value = params.get("room") ?? "";
 
 let channel;
@@ -149,14 +170,23 @@ function others(ch) {
 
 $("join-form").addEventListener("submit", (e) => {
   e.preventDefault();
+  startJoin();
+});
+
+function startJoin() {
   if (channel) return; // 檢查中，避免重複送出
   const name = cleanName($("name").value);
   const room = cleanRoom($("room").value);
-  localStorage.setItem("chat-name", name);
+  setCookie("chat-name", name);
   session = { name, room };
   showJoinError("");
   setJoinBusy(true);
   joinRoom();
+}
+
+// 換暱稱：離開房間回到暱稱頁
+$("change-name").addEventListener("click", () => {
+  if (channel) kick(channel, "");
 });
 
 function joinRoom() {
@@ -207,13 +237,15 @@ function joinRoom() {
       $("online").textContent = `· ${Object.keys(ch.presenceState()).length} 人在線`;
       resolveConflict();
     })
-    .on("presence", { event: "join" }, ({ newPresences }) => {
+    .on("presence", { event: "join" }, ({ currentPresences, newPresences }) => {
       if (!accepted) return; // 進房前收到的是原本就在的人，不顯示通知
-      for (const p of newPresences) renderSystem(`${cleanName(p.name)} 加入了聊天室`);
+      if (currentPresences.length) return; // 同一個人多開分頁或重連，不算新加入
+      renderSystem(`${cleanName(newPresences[0]?.name)} 加入了聊天室`);
     })
-    .on("presence", { event: "leave" }, ({ leftPresences }) => {
+    .on("presence", { event: "leave" }, ({ currentPresences, leftPresences }) => {
       if (!accepted) return;
-      for (const p of leftPresences) renderSystem(`${cleanName(p.name)} 離開了聊天室`);
+      if (currentPresences.length) return; // 還有其他分頁在線，不算離開
+      renderSystem(`${cleanName(leftPresences[0]?.name)} 離開了聊天室`);
     })
     .subscribe(async (status) => {
       if (channel !== ch) return;
@@ -480,3 +512,7 @@ function formatTime(ts) {
 function setStatus(text) {
   $("status").textContent = text;
 }
+
+// ---------- 自動進房 ----------
+// cookie 裡有暱稱就直接進入（被同名擋下時會停在暱稱頁顯示原因）
+if (savedName) startJoin();
